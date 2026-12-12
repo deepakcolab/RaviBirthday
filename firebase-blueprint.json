@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "Wish": {
+      "title": "Wish",
+      "description": "A public birthday wish posted by a friend in Ravi Kumar Chaursiya's birthday guestbook.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the signed-in friend who posted the wish.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the friend leaving the birthday wish.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "relationship": {
+          "type": "string",
+          "description": "How the friend knows Ravi (e.g., Best Friend, College Buddy, Brother, Colleague).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "message": {
+          "type": "string",
+          "description": "Heartfelt birthday message written for Ravi.",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "accent": {
+          "type": "string",
+          "description": "Visual card theme chosen for the wish note.",
+          "enum": ["marigold", "crimson", "emerald", "cobalt"]
+        },
+        "cheersCount": {
+          "type": "integer",
+          "description": "Number of cheers received on this wish."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Marks the wish as visible in the public birthday guestbook."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the wish was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the wish was last updated."
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorName",
+        "relationship",
+        "message",
+        "accent",
+        "cheersCount",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WishCheer": {
+      "title": "WishCheer",
+      "description": "Records a single verified user's cheer on a specific birthday wish to prevent duplicate votes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who cheered.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cheer was added."
+        }
+      },
+      "required": ["userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/wishes/{wishId}": {
+      "schema": { "$ref": "#/entities/Wish" },
+      "description": "Public birthday wishes left by friends for Ravi Kumar Chaursiya."
+    },
+    "/wishes/{wishId}/cheers/{userId}": {
+      "schema": { "$ref": "#/entities/WishCheer" },
+      "description": "Per-user cheer records enforcing one cheer per verified user per wish."
+    }
+  }
+}

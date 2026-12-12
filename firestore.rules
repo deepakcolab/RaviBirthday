@@ -1,0 +1,177 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny all paths unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'sonudeepak00@gmail.com';
+    }
+
+    // --- Validation Blueprints ---
+    function isValidWish(data) {
+      return data.keys().hasAll([
+          'authorUid',
+          'authorName',
+          'relationship',
+          'message',
+          'accent',
+          'cheersCount',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid',
+          'authorName',
+          'relationship',
+          'message',
+          'accent',
+          'cheersCount',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.authorUid)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.relationship is string
+        && data.relationship.size() >= 1
+        && data.relationship.size() <= 40
+        && data.message is string
+        && data.message.size() >= 2
+        && data.message.size() <= 600
+        && data.accent is string
+        && data.accent.size() >= 1
+        && data.accent.size() <= 20
+        && data.accent in ['marigold', 'crimson', 'emerald', 'cobalt']
+        && data.cheersCount is int
+        && data.cheersCount >= 0
+        && data.cheersCount <= 100000
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCheer(data) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // --- Collection: /wishes/{wishId} ---
+    match /wishes/{wishId} {
+      // Public guestbook contains zero PII; explicitly enforce isPublic on both get and list
+      allow get: if isValidId(wishId) && existing().isPublic == true;
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(wishId)
+        && isValidWish(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().cheersCount == 0
+        && incoming().isPublic == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(wishId)
+        && isValidWish(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().isPublic == existing().isPublic
+        && (
+          // Action 1: Owner or Admin updates message/details
+          (
+            (existing().authorUid == request.auth.uid || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'relationship', 'message', 'accent', 'updatedAt'])
+            && incoming().cheersCount == existing().cheersCount
+            && incoming().updatedAt == request.time
+          )
+          ||
+          // Action 2: Verified friend adds a cheer atomically with cheer subcollection doc
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['cheersCount'])
+            && incoming().cheersCount == existing().cheersCount + 1
+            && incoming().updatedAt == existing().updatedAt
+            && !exists(/databases/$(database)/documents/wishes/$(wishId)/cheers/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/wishes/$(wishId)/cheers/$(request.auth.uid))
+          )
+          ||
+          // Action 3: Verified friend removes their cheer atomically with cheer subcollection doc
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['cheersCount'])
+            && incoming().cheersCount == existing().cheersCount - 1
+            && incoming().updatedAt == existing().updatedAt
+            && exists(/databases/$(database)/documents/wishes/$(wishId)/cheers/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/wishes/$(wishId)/cheers/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(wishId)
+        && (existing().authorUid == request.auth.uid || isAdmin());
+
+      // --- Subcollection: /wishes/{wishId}/cheers/{userId} ---
+      match /cheers/{userId} {
+        allow get: if isVerifiedUser()
+          && isValidId(wishId)
+          && isValidId(userId)
+          && userId == request.auth.uid;
+
+        allow list: if isVerifiedUser()
+          && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(wishId)
+          && isValidId(userId)
+          && userId == request.auth.uid
+          && isValidCheer(incoming())
+          && exists(/databases/$(database)/documents/wishes/$(wishId))
+          && getAfter(/databases/$(database)/documents/wishes/$(wishId)).data.cheersCount
+            == get(/databases/$(database)/documents/wishes/$(wishId)).data.cheersCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(wishId)
+          && isValidId(userId)
+          && (userId == request.auth.uid || isAdmin())
+          && exists(/databases/$(database)/documents/wishes/$(wishId))
+          && (
+            !existsAfter(/databases/$(database)/documents/wishes/$(wishId))
+            || getAfter(/databases/$(database)/documents/wishes/$(wishId)).data.cheersCount
+              == get(/databases/$(database)/documents/wishes/$(wishId)).data.cheersCount - 1
+          );
+      }
+    }
+  }
+}

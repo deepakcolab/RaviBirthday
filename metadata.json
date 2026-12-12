@@ -1,0 +1,8 @@
+{
+  "name": "Happy Birthday Ravi Kumar Chaursiya",
+  "description": "A vibrant birthday celebration website for Ravi Kumar Chaursiya featuring photo memories, a live countdown timer, virtual cake cutting, a custom music player, heartfelt quotes, and a shared friend guestbook.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
